@@ -14,5 +14,6 @@ export default defineConfig({
     // Run test files one at a time so they share the test database safely.
     fileParallelism: false,
     globalSetup: ['./test/global-setup.js'],
+    setupFiles: ['./test/setup-env.js'],
   },
 });
