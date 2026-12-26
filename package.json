@@ -17,6 +17,7 @@
     "test": "npm run test --workspace server",
     "db:setup": "npm run db:setup --workspace server",
     "db:setup:test": "npm run db:setup:test --workspace server",
+    "db:seed": "npm run db:seed --workspace server",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

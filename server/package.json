@@ -8,6 +8,7 @@
     "start": "node --env-file=.env src/server.js",
     "db:setup": "node --env-file=.env scripts/setup-db.js",
     "db:setup:test": "node --env-file=.env scripts/setup-db.js --test",
+    "db:seed": "node --env-file=.env scripts/seed.js",
     "test": "vitest run"
   },
   "dependencies": {
