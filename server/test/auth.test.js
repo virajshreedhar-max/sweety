@@ -42,7 +42,7 @@ describe('POST /api/auth/register', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({
-      user: { id: expect.any(Number), name: 'Asha', email: 'asha@example.com' },
+      user: { id: expect.any(Number), name: 'Asha', email: 'asha@example.com', isAdmin: false },
       today: getToday(config.appTimezone),
     });
     expect(response.body.user).not.toHaveProperty('password');
@@ -180,7 +180,12 @@ describe('POST /api/auth/login', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      user: { id: expect.any(Number), name: validUser.name, email: validUser.email },
+      user: {
+        id: expect.any(Number),
+        name: validUser.name,
+        email: validUser.email,
+        isAdmin: false,
+      },
       today: getToday(config.appTimezone),
     });
     expect(getSetCookie(response)).toContain('sweety_token=');
@@ -255,6 +260,23 @@ describe('GET /api/auth/me', () => {
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: { message: 'Please log in to continue.' } });
   });
+
+  it('returns 401 for a token that does not match a login session', async () => {
+    await registerUser();
+    const noSessionId = jwt.sign({ sub: '1' }, config.jwtSecret, { expiresIn: '1h' });
+    const unknownSession = jwt.sign({ sub: '1', jti: 'no-such-session' }, config.jwtSecret, {
+      expiresIn: '1h',
+    });
+
+    for (const token of [noSessionId, unknownSession]) {
+      const response = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', `sweety_token=${token}`);
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: { message: 'Please log in to continue.' } });
+    }
+  });
 });
 
 describe('POST /api/auth/logout', () => {
@@ -275,6 +297,24 @@ describe('POST /api/auth/logout', () => {
     expect(meResponse.status).toBe(401);
     expect(meResponse.body).toEqual({ error: { message: 'Please log in to continue.' } });
   });
+
+  it('revokes the database session so the old cookie stops working', async () => {
+    const agent = request.agent(app);
+    const registerResponse = await agent.post('/api/auth/register').send(validUser);
+    const cookie = getSetCookie(registerResponse).split(';')[0];
+
+    const logoutResponse = await agent.post('/api/auth/logout');
+    expect(logoutResponse.status).toBe(204);
+
+    const activeSessions = await pool.query(
+      'SELECT COUNT(*)::int AS count FROM sessions WHERE revoked_at IS NULL',
+    );
+    expect(activeSessions.rows[0].count).toBe(0);
+
+    const reuseResponse = await request(app).get('/api/auth/me').set('Cookie', cookie);
+    expect(reuseResponse.status).toBe(401);
+    expect(reuseResponse.body).toEqual({ error: { message: 'Please log in to continue.' } });
+  });
 });
 
 describe('error responses', () => {
@@ -288,7 +328,7 @@ describe('error responses', () => {
     expect(response.body).toEqual({ error: { message: 'Invalid JSON body.' } });
   });
 
-  it('returns an error shape for an unknown route', async () => {
+  it('returns the error shape for an unknown route', async () => {
     const response = await request(app).get('/api/does-not-exist');
 
     expect(response.status).toBe(404);

@@ -85,6 +85,13 @@ describe('users table', () => {
       pool.query('INSERT INTO users (name, email) VALUES ($1, $2)', ['Asha', 'a@example.com']),
     ).rejects.toMatchObject({ code: '23502' });
   });
+
+  it('makes a new user a non-admin by default', async () => {
+    const userId = await insertUser();
+    const result = await pool.query('SELECT is_admin FROM users WHERE id = $1', [userId]);
+
+    expect(result.rows[0].is_admin).toBe(false);
+  });
 });
 
 describe('readings table', () => {
@@ -202,6 +209,68 @@ describe('readings table', () => {
     await pool.query('DELETE FROM users WHERE id = $1', [userId]);
 
     const result = await pool.query('SELECT COUNT(*)::int AS count FROM readings');
+    expect(result.rows[0].count).toBe(0);
+  });
+});
+
+describe('sessions table', () => {
+  function insertSession(userId, overrides = {}) {
+    const session = {
+      user_id: userId,
+      token_id: 'token-1',
+      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      ...overrides,
+    };
+
+    return pool.query(
+      `INSERT INTO sessions (user_id, token_id, expires_at)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [session.user_id, session.token_id, session.expires_at],
+    );
+  }
+
+  it('stores a session with default timestamps and no revoke time', async () => {
+    const userId = await insertUser();
+    const result = await insertSession(userId);
+    const session = result.rows[0];
+
+    expect(Number.isInteger(session.id)).toBe(true);
+    expect(session.created_at).toBeInstanceOf(Date);
+    expect(session.last_seen_at).toBeInstanceOf(Date);
+    expect(session.revoked_at).toBeNull();
+  });
+
+  it('rejects a duplicate token id', async () => {
+    const userId = await insertUser();
+    await insertSession(userId);
+
+    await expect(
+      insertSession(userId, { user_id: userId, token_id: 'token-1' }),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'sessions_token_id_unique' });
+  });
+
+  it('rejects a session without a user, token id or expiry', async () => {
+    const userId = await insertUser();
+
+    await expect(
+      pool.query('INSERT INTO sessions (user_id, expires_at) VALUES ($1, now())', [userId]),
+    ).rejects.toMatchObject({ code: '23502' });
+
+    await expect(
+      pool.query('INSERT INTO sessions (user_id, token_id) VALUES ($1, $2)', [userId, 'token-2']),
+    ).rejects.toMatchObject({ code: '23502' });
+
+    await expect(insertSession(999999)).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('deletes sessions when the user is deleted', async () => {
+    const userId = await insertUser();
+    await insertSession(userId);
+
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+
+    const result = await pool.query('SELECT COUNT(*)::int AS count FROM sessions');
     expect(result.rows[0].count).toBe(0);
   });
 });
