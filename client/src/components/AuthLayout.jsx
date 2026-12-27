@@ -4,9 +4,6 @@ export default function AuthLayout() {
   return (
     <main className="auth-page">
       <section className="auth-showcase">
-        <span className="orb orb-one" aria-hidden="true" />
-        <span className="orb orb-two" aria-hidden="true" />
-
         <div className="auth-brand">
           <img src="/logo.svg" alt="" width="64" height="64" />
           <div>
@@ -15,7 +12,7 @@ export default function AuthLayout() {
           </div>
         </div>
 
-        <p className="auth-tagline">Track your blood glucose, one reading at a time.</p>
+        <p className="auth-tagline">Log your readings. See your patterns.</p>
       </section>
 
       <section className="auth-panel">
