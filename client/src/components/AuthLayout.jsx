@@ -16,12 +16,6 @@ export default function AuthLayout() {
         </div>
 
         <p className="auth-tagline">Track your blood glucose, one reading at a time.</p>
-
-        <ul className="auth-points">
-          <li>Four readings a day, in day order</li>
-          <li>Daily, month-to-date and previous-month reports</li>
-          <li>Download reports as CSV or PDF</li>
-        </ul>
       </section>
 
       <section className="auth-panel">
