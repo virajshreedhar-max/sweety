@@ -11,9 +11,11 @@ Sweety is a small blood glucose tracker. A user can register, log in, add up to 
   - one chosen day,
   - the 1st of that month up to that day,
   - the full previous month.
+- Download a report as CSV, or print it and save as PDF.
+- Admin Activity page: count of online users, the emails that are logged in, and a button to end another user's session.
 - Empty periods show a friendly message.
 - Each user sees only their own readings.
-- Responsive UI with loading states, error messages and a delete confirmation.
+- Full-screen responsive UI with 3D-style cards, buttons and a report orb, loading states, error messages and a delete confirmation.
 
 ## Tech stack
 
@@ -29,24 +31,26 @@ Sweety is a small blood glucose tracker. A user can register, log in, add up to 
 client/                 React app
   public/logo.svg       Drop logo and favicon
   src/
-    components/         AuthLayout, AppLayout
-    pages/              LoginPage, RegisterPage, ReadingsPage, ReportsPage
+    components/         AuthLayout, AppLayout, icons
+    pages/              LoginPage, RegisterPage, ReadingsPage, ReportsPage, ActivityPage
     api.js              fetch helper and error mapping
+    dates.js            Date and name display helpers
+    reports.js          Report periods and CSV download
     slots.js            Slot values and labels
-    styles.css          Plain CSS
+    styles.css          Plain CSS with 3D-style cards, buttons and print styles
 server/                 Express API
   db/schema.sql         Tables, checks and unique constraints
   scripts/
     setup-db.js         Creates a database and applies the schema
-    seed.js             Adds the demo user and demo readings (safe to re-run)
+    seed.js             Adds the demo admin user and demo readings (safe to re-run)
   src/
     app.js              Express app (routes, 404, error handler)
     server.js           Starts the HTTP server
     config.js           Reads and checks environment variables
-    routes/             auth, readings, reports
+    routes/             auth, readings, reports, admin
     controllers/        Request checks and responses
     services/           SQL queries and business rules
-    middleware/         requireAuth, error handler
+    middleware/         requireAuth, requireAdmin, error handler
     db/                 pg pool and setup helpers
     utils/              dates, slots, cookies, token, validation, HttpError
   test/                 Vitest + Supertest tests
@@ -127,6 +131,8 @@ Demo login:
 - Email: `demo@sweety.dev`
 - Password: `demo12345`
 
+The demo user is an admin. Only admins see the Activity page.
+
 ### 5. Start the server and client
 
 Open two terminals in the project root.
@@ -161,9 +167,10 @@ Tests cover:
 
 - Schema constraints: required fields, value range, slots, unique reading slot, unique email, foreign key.
 - Date helpers: `getToday` for India just after midnight, impossible dates, report ranges for 15 October 2026, January, leap February and non-leap February.
-- Auth API: register, login, logout, `/me`, duplicate email, wrong password and wrong email with the same message, cookie flags.
+- Auth API: register, login, logout, `/me`, duplicate email, wrong password and wrong email with the same message, cookie flags, session revoke.
 - Readings API: values 39, 40, 600, 601, 40.5, empty, duplicate slot, fifth reading, future date, ordering, ownership, edit and delete.
 - Reports API: stats per period, average rounding, empty periods, ownership, January and leap-year ranges.
+- Admin API: admin-only access, online count, online window, hidden logged-out and expired sessions, ending another user's session.
 
 ## Scripts
 
@@ -201,7 +208,7 @@ All errors use one shape:
 | POST   | `/api/auth/logout`   | none                        | 204, clears cookie                           |
 | GET    | `/api/auth/me`       | none                        | 200 `{ user, today }` or 401 when logged out |
 
-`user` is `{ id, name, email }`. `today` is `YYYY-MM-DD` in `APP_TIMEZONE`.
+`user` is `{ id, name, email, isAdmin }`. `today` is `YYYY-MM-DD` in `APP_TIMEZONE`.
 
 ### Readings
 
@@ -265,11 +272,30 @@ A reading is `{ id, date, slot, value }`.
 - An empty period returns `highest: null, lowest: null, average: null, count: 0`.
 - A missing date returns 400 "Please enter a date.". A bad date returns 400 "Please enter a valid date.". A future date returns 400 "Date cannot be in the future.".
 
+### Admin
+
+Admin routes need a logged-in admin (`isAdmin: true`). The seed makes `demo@sweety.dev` an admin.
+
+| Method | Path                      | Body / query | Success                                              |
+| ------ | ------------------------- | ------------ | ---------------------------------------------------- |
+| GET    | `/api/admin/activity`     | none         | 200 `{ onlineCount, onlineWindowSeconds, sessions }` |
+| DELETE | `/api/admin/sessions/:id` | none         | 204, ends that session                               |
+
+A session is `{ id, email, loginAt, lastSeenAt, online, current }`.
+
+- `sessions` lists active logins only. Logged-out and expired sessions are hidden.
+- `online` is true when the session sent a request in the last 90 seconds.
+- `current` is true for the admin's own session.
+- `onlineCount` is the number of different users with an online session.
+- An admin cannot end their own session with `DELETE`; the API returns 409. Use Log out instead.
+- A non-admin gets 403 `Only an admin can open this page.`.
+
 ### Status codes
 
 - 200 OK, 201 created, 204 no content.
 - 400 bad input, bad JSON or bad reading id.
 - 401 not logged in, bad token or wrong login details.
+- 403 admin route used by a user who is not an admin.
 - 404 missing route or reading that is not yours.
 - 409 duplicate email, duplicate slot or a fifth reading in one day.
 - 500 unexpected server error, with a generic message.
@@ -278,30 +304,37 @@ A reading is `{ id, date, slot, value }`.
 
 The server sends these exact messages. The client shows them as they are.
 
-| Rule                             | Message                                                                                               |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Name missing                     | `Please enter your name.`                                                                             |
-| Email missing                    | `Please enter your email.`                                                                            |
-| Email format                     | `Please enter a valid email address.`                                                                 |
-| Password length (8 to 72)        | `Password must be between 8 and 72 characters.`                                                       |
-| Email already registered         | `An account with this email already exists.`                                                          |
-| Wrong email or wrong password    | `Invalid email or password.`                                                                          |
-| Not logged in                    | `Please log in to continue.`                                                                          |
-| Glucose value missing or text    | `Please enter a glucose value.`                                                                       |
-| Glucose value not 40 to 600      | `Value must be between 40 and 600 mg/dl.`                                                             |
-| Date missing                     | `Please enter a date.`                                                                                |
-| Date not real or wrong format    | `Please enter a valid date.`                                                                          |
-| Slot missing or unknown          | `Please choose a valid slot.`                                                                         |
-| Date in the future               | `Date cannot be in the future.`                                                                       |
-| Slot already used on that date   | `You already have a Morning reading for this date.` (slot name changes; `an` is used for other slots) |
-| Fifth reading on one date        | `You can add only 4 readings per day.`                                                                |
-| Reading id not a positive number | `Reading id must be a positive whole number.`                                                         |
-| Reading missing or not yours     | `Reading not found.`                                                                                  |
+| Rule                              | Message                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Name missing                      | `Please enter your name.`                                                                             |
+| Email missing                     | `Please enter your email.`                                                                            |
+| Email format                      | `Please enter a valid email address.`                                                                 |
+| Password length (8 to 72)         | `Password must be between 8 and 72 characters.`                                                       |
+| Email already registered          | `An account with this email already exists.`                                                          |
+| Wrong email or wrong password     | `Invalid email or password.`                                                                          |
+| Not logged in                     | `Please log in to continue.`                                                                          |
+| Glucose value missing or text     | `Please enter a glucose value.`                                                                       |
+| Glucose value not 40 to 600       | `Value must be between 40 and 600 mg/dl.`                                                             |
+| Date missing                      | `Please enter a date.`                                                                                |
+| Date not real or wrong format     | `Please enter a valid date.`                                                                          |
+| Slot missing or unknown           | `Please choose a valid slot.`                                                                         |
+| Date in the future                | `Date cannot be in the future.`                                                                       |
+| Slot already used on that date    | `You already have a Morning reading for this date.` (slot name changes; `an` is used for other slots) |
+| Fifth reading on one date         | `You can add only 4 readings per day.`                                                                |
+| Reading id not a positive number  | `Reading id must be a positive whole number.`                                                         |
+| Reading missing or not yours      | `Reading not found.`                                                                                  |
+| Admin route, user is not an admin | `Only an admin can open this page.`                                                                   |
+| Session id not a positive number  | `Session id must be a positive whole number.`                                                         |
+| Session missing or already ended  | `Session not found.`                                                                                  |
+| Admin ends own session            | `Use Log out to end your own session.`                                                                |
 
 ## Notes and decisions
 
 - **Passwords and login:** passwords are hashed with bcrypt. Emails are trimmed and lowercased. Wrong email and wrong password return the same message, so the API does not reveal which one is wrong. Register logs the user in straight away.
-- **Session:** the JWT is stored in an httpOnly, SameSite=Lax cookie named `sweety_token`. It lasts 7 days and gets `Secure` when `NODE_ENV=production`. The client never reads the token. The server takes the user id only from the token, never from the request body or query.
+- **Session:** the JWT is stored in an httpOnly, SameSite=Lax cookie named `sweety_token`. It lasts 7 days and gets `Secure` when `NODE_ENV=production`. The client never reads the token. The server takes the user id only from the token, never from the request body or query. Each token has a random id (`jti`) that is also stored in the `sessions` table. Every logged-in request updates `last_seen_at` and needs an active session, so a logged-out or ended session stops working at once.
+- **Activity and online users:** while the app is open, the client sends a small heartbeat (`GET /api/auth/me`) every 30 seconds. A session counts as online when `last_seen_at` is inside the last 90 seconds. The Activity page is admin-only, refreshes every 15 seconds and can end another user's session. Logging out sets `revoked_at` instead of deleting the row.
+- **Report download:** the report page builds the CSV in the browser from the report data. The file is named `sweety-report-YYYY-MM-DD.csv`. The PDF option uses the browser print dialog with print CSS that hides the sidebar and buttons.
+- **UI:** cards, buttons, inputs and the report orb get depth from layered gradients, inset highlights and offset shadows. The layout uses the full window width with a sidebar on desktop and a top bar on small screens, up to a maximum content width of 110rem.
 - **Dates:** dates are strings in `YYYY-MM-DD` format from the database to the client. `pg` is told to keep `DATE` values as strings, so no time zone shift happens. The server never uses `toISOString()` for "today". It uses `getToday(APP_TIMEZONE)` so "today" is right just after midnight in India.
 - **Impossible dates:** `2026-02-30` and other non-real dates are rejected with "Please enter a valid date.". `2026-02-29` is rejected because 2026 is not a leap year.
 - **Values:** glucose values are never rounded or converted from text. `39`, `601`, `40.5`, `"abc"` and `""` are rejected. The client input is text with `inputMode="numeric"`, so phones show a number keyboard.
@@ -311,6 +344,37 @@ The server sends these exact messages. The client shows them as they are.
 - **Errors:** one error handler in `server/src/middleware/error-handler.js` builds every error response. Bad JSON returns 400, a non-numeric reading id returns 400, unknown routes return 404, and unexpected errors return 500 with a generic message.
 - **Seed:** `npm run db:seed` is idempotent. It updates the demo user and demo readings instead of adding copies.
 - **Tests:** `TEST_DATABASE_URL` must point to a different database than `DATABASE_URL`. The schema test checks the real database constraints.
+
+## Deployment
+
+Sweety runs as one Node.js service: the Express API and the built React client share one origin. In production, `server/src/app.js` serves `client/dist` as static files and falls back to `client/dist/index.html` for any non-API GET request, so client-side routing works without a separate host or CORS.
+
+### Railway (live)
+
+The live app runs on Railway at https://sweety-production-60755442.up.railway.app. The project has two services:
+
+- `sweety` (this repo): build command `npm install && npm run build`, start command `node server/src/server.js`, pre-deploy command `npm run db:setup && npm run db:seed`, region `sin`.
+- `Postgres`: the Railway PostgreSQL service.
+
+Environment variables on the `sweety` service:
+
+- `NODE_ENV=production`
+- `PORT=3000`
+- `DATABASE_URL=${{Postgres.DATABASE_URL}}` (a Railway reference variable)
+- `JWT_SECRET` (at least 32 random characters)
+- `APP_TIMEZONE=Asia/Kolkata`
+
+The public domain is `sweety-production-60755442.up.railway.app` and targets port `3000`.
+
+To deploy a new version from the project root, upload the code with Railway CLI:
+
+```
+railway up -s sweety -e production -d -y
+```
+
+Auto-deploy from GitHub works after the GitHub repository is connected in the Railway service settings. The seed is safe to run on every deploy: it updates the demo admin user and demo readings.
+
+Demo login on the live app: `demo@sweety.dev` / `demo12345`. The demo user is an admin, so the Activity page is visible.
 
 ## Recording script
 

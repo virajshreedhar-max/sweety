@@ -19,7 +19,13 @@ Say: "The server sends the exact validation messages. The client shows them as t
 
 - Open Reports for today. Show Daily and Month to date with highest, lowest, average and count.
 - Show Previous month with the seeded data. Say: "The average is rounded to one decimal in SQL."
+- Click **Download CSV** to show the downloaded file. Click **Print / Save PDF** to show the clean print view.
 - Pick a date with no data to show the friendly empty state.
+
+## Admin activity
+
+- Open **Activity** in the sidebar (the demo user is an admin). Show the online count and the logged-in emails.
+- Say: "The client sends a heartbeat every 30 seconds, so the server knows who is online. I can also end another user's session here."
 
 ## 1:20 - 2:00 | Code walkthrough
 
@@ -33,7 +39,7 @@ Show the project folders: `client/` and `server/`.
 ## 2:00 - 2:20 | Dates and tests
 
 - Open `server/src/utils/dates.js`. Show `getToday` with `APP_TIMEZONE` and `getReportRanges`. Say: "Dates stay as `YYYY-MM-DD` strings. I never use `toISOString()` for today, because just after midnight in India the UTC date is still yesterday."
-- Show the test files. Say: "The tests use a separate test database. They cover 39, 40, 600, 601, 40.5, duplicates, the fifth reading, future dates, ownership, report stats, January and leap years. All 121 tests pass."
+- Show the test files. Say: "The tests use a separate test database. They cover 39, 40, 600, 601, 40.5, duplicates, the fifth reading, future dates, ownership, report stats, January, leap years, sessions and admin access. All 137 tests pass."
 
 ## 2:20 - 2:30 | Close
 
