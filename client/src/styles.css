@@ -1,9 +1,5 @@
 :root {
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  font-family: 'Times New Roman', Times, serif;
   color: #122a29;
   line-height: 1.5;
   --ink: #122a29;
@@ -17,11 +13,18 @@
   --radius-lg: 24px;
   --radius-md: 16px;
   --radius-sm: 12px;
-  --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-display: 'Times New Roman', Times, serif;
 }
 
 * {
   box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 body {
@@ -39,7 +42,6 @@ body {
 h1,
 h2 {
   margin: 0;
-  font-family: var(--font-display);
   line-height: 1.2;
   letter-spacing: -0.01em;
 }
@@ -292,7 +294,6 @@ a {
   align-items: center;
   gap: 0.65rem;
   margin-right: auto;
-  font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.25rem;
   letter-spacing: -0.01em;
