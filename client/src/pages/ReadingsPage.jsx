@@ -1,26 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../api.js';
+import { formatLongDate } from '../dates.js';
 import { SLOT_LABELS, SLOT_OPTIONS } from '../slots.js';
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-function formatReadableDate(dateString) {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
-}
 
 function toValuePayload(text) {
   const trimmed = text.trim();
@@ -85,6 +66,7 @@ export default function ReadingsPage({ today }) {
   }, [selectedDate, reloadKey]);
 
   const isLoading = listState.date !== selectedDate;
+  const readingCount = isLoading || listState.status !== 'ready' ? null : listState.readings.length;
 
   function handleDateChange(date) {
     setSelectedDate(date);
@@ -173,11 +155,17 @@ export default function ReadingsPage({ today }) {
   }
 
   return (
-    <section>
-      <h1>Readings</h1>
+    <section className="stack">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Daily log</p>
+          <h1>Readings</h1>
+          <p className="muted">
+            Add up to four glucose readings for the day and keep them up to date.
+          </p>
+        </div>
 
-      <div className="card">
-        <div className="field">
+        <div className="date-control">
           <label htmlFor="readings-date">Date</label>
           <input
             id="readings-date"
@@ -187,10 +175,10 @@ export default function ReadingsPage({ today }) {
             onChange={(event) => handleDateChange(event.target.value)}
           />
         </div>
-      </div>
+      </header>
 
-      <div className="grid-two">
-        <section className="card">
+      <div className="readings-grid">
+        <section className="card card-lift">
           <h2>Add a reading</h2>
           <form className="form" onSubmit={handleAdd} noValidate>
             {addError.message && (
@@ -247,7 +235,10 @@ export default function ReadingsPage({ today }) {
         </section>
 
         <section className="card">
-          <h2>Readings for {formatReadableDate(selectedDate)}</h2>
+          <div className="card-head">
+            <h2>Readings for {formatLongDate(selectedDate)}</h2>
+            {readingCount !== null && <span className="count-chip">{readingCount} / 4</span>}
+          </div>
 
           {actionError && (
             <p className="form-error" role="alert">
@@ -258,7 +249,7 @@ export default function ReadingsPage({ today }) {
           {isLoading && <p className="muted">Loading readings...</p>}
 
           {!isLoading && listState.status === 'error' && (
-            <div>
+            <div className="inline-error">
               <p className="form-error" role="alert">
                 {listState.message}
               </p>
@@ -273,7 +264,7 @@ export default function ReadingsPage({ today }) {
           )}
 
           {!isLoading && listState.status === 'ready' && listState.readings.length === 0 && (
-            <p className="muted">No readings for this date yet.</p>
+            <p className="empty-state">No readings for this date yet.</p>
           )}
 
           {!isLoading && listState.status === 'ready' && listState.readings.length > 0 && (
@@ -305,12 +296,12 @@ export default function ReadingsPage({ today }) {
                         />
                       </div>
                       <div className="reading-actions">
-                        <button type="submit" className="button" disabled={savingEdit}>
+                        <button type="submit" className="button button-small" disabled={savingEdit}>
                           {savingEdit ? 'Saving...' : 'Save'}
                         </button>
                         <button
                           type="button"
-                          className="button button-secondary"
+                          className="button button-secondary button-small"
                           onClick={cancelEdit}
                           disabled={savingEdit}
                         >
@@ -330,11 +321,13 @@ export default function ReadingsPage({ today }) {
                   ) : (
                     <>
                       <span className="reading-slot">{SLOT_LABELS[reading.slot]}</span>
-                      <span className="reading-value">{reading.value} mg/dl</span>
+                      <span className="reading-value">
+                        {reading.value} <span className="unit">mg/dl</span>
+                      </span>
                       <div className="reading-actions">
                         <button
                           type="button"
-                          className="button button-secondary"
+                          className="button button-secondary button-small"
                           onClick={() => startEdit(reading)}
                           disabled={deletingId === reading.id}
                         >
@@ -342,7 +335,7 @@ export default function ReadingsPage({ today }) {
                         </button>
                         <button
                           type="button"
-                          className="button button-danger"
+                          className="button button-danger button-small"
                           onClick={() => handleDelete(reading)}
                           disabled={deletingId === reading.id}
                         >

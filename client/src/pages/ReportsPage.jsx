@@ -1,58 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../api.js';
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-function parseDateParts(dateString) {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return { year, month, day };
-}
-
-function formatDay(dateString) {
-  const { year, month, day } = parseDateParts(dateString);
-  return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
-}
-
-function formatMonth(dateString) {
-  const { year, month } = parseDateParts(dateString);
-  return `${MONTH_NAMES[month - 1]} ${year}`;
-}
-
-function buildPeriods(report) {
-  return [
-    {
-      key: 'daily',
-      title: 'Daily',
-      subtitle: formatDay(report.daily.start),
-      stats: report.daily,
-    },
-    {
-      key: 'monthToDate',
-      title: 'Month to date',
-      subtitle: `${formatDay(report.monthToDate.start)} to ${formatDay(report.monthToDate.end)}`,
-      stats: report.monthToDate,
-    },
-    {
-      key: 'previousMonth',
-      title: 'Previous month',
-      subtitle: formatMonth(report.previousMonth.start),
-      stats: report.previousMonth,
-    },
-  ];
-}
+import { formatLongDate } from '../dates.js';
+import { buildReportPeriods, downloadReportCsv } from '../reports.js';
 
 export default function ReportsPage({ today }) {
   const [selectedDate, setSelectedDate] = useState(today);
@@ -85,23 +34,46 @@ export default function ReportsPage({ today }) {
   }, [selectedDate, reloadKey]);
 
   const isLoading = state.date !== selectedDate;
+  const report = state.status === 'ready' ? state.report : null;
+  const monthToDate = report ? report.monthToDate : null;
 
   return (
-    <section>
-      <h1>Reports</h1>
-
-      <div className="card">
-        <div className="field">
-          <label htmlFor="reports-date">Report date</label>
-          <input
-            id="reports-date"
-            type="date"
-            value={selectedDate}
-            max={today}
-            onChange={(event) => setSelectedDate(event.target.value)}
-          />
+    <section className="stack">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Insights</p>
+          <h1>Reports</h1>
+          <p className="muted">Highest, lowest, average and count for each period.</p>
         </div>
-      </div>
+
+        <div className="head-actions">
+          <div className="date-control">
+            <label htmlFor="reports-date">Report date</label>
+            <input
+              id="reports-date"
+              type="date"
+              value={selectedDate}
+              max={today}
+              onChange={(event) => setSelectedDate(event.target.value)}
+            />
+          </div>
+
+          {report && !isLoading && (
+            <div className="button-row">
+              <button type="button" className="button" onClick={() => downloadReportCsv(report)}>
+                Download CSV
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => window.print()}
+              >
+                Print / Save PDF
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
 
       {isLoading && <p className="muted">Loading report...</p>}
 
@@ -120,38 +92,68 @@ export default function ReportsPage({ today }) {
         </div>
       )}
 
-      {!isLoading && state.status === 'ready' && (
-        <div className="report-grid">
-          {buildPeriods(state.report).map((period) => (
-            <section className="card" key={period.key}>
-              <h2>{period.title}</h2>
-              <p className="muted">{period.subtitle}</p>
+      {!isLoading && report && (
+        <>
+          <section className="card hero-card">
+            <div className="orb">
+              <span className="orb-value">
+                {monthToDate.count === 0 ? '--' : monthToDate.average.toFixed(1)}
+              </span>
+              <span className="orb-label">mg/dl</span>
+            </div>
+            <div className="hero-copy">
+              <p className="eyebrow">Month to date average</p>
+              <h2>
+                {formatLongDate(monthToDate.start)} to {formatLongDate(monthToDate.end)}
+              </h2>
+              <p className="muted">
+                {monthToDate.count === 0
+                  ? 'No readings in this period yet.'
+                  : `Based on ${monthToDate.count} reading${monthToDate.count === 1 ? '' : 's'}.`}
+              </p>
+            </div>
+          </section>
 
-              {period.stats.count === 0 ? (
-                <p>No readings for this period yet.</p>
-              ) : (
-                <dl className="stats">
-                  <div className="stat">
-                    <dt>Highest</dt>
-                    <dd>{period.stats.highest} mg/dl</dd>
-                  </div>
-                  <div className="stat">
-                    <dt>Lowest</dt>
-                    <dd>{period.stats.lowest} mg/dl</dd>
-                  </div>
-                  <div className="stat">
-                    <dt>Average</dt>
-                    <dd>{period.stats.average.toFixed(1)} mg/dl</dd>
-                  </div>
-                  <div className="stat">
-                    <dt>Count</dt>
-                    <dd>{period.stats.count}</dd>
-                  </div>
-                </dl>
-              )}
-            </section>
-          ))}
-        </div>
+          <div className="report-grid">
+            {buildReportPeriods(report).map((period) => (
+              <section className="card card-lift" key={period.key}>
+                <div>
+                  <h2>{period.title}</h2>
+                  <p className="muted">{period.subtitle}</p>
+                </div>
+
+                {period.stats.count === 0 ? (
+                  <p className="empty-state">No readings for this period yet.</p>
+                ) : (
+                  <dl className="stats">
+                    <div className="stat">
+                      <dt>Highest</dt>
+                      <dd>
+                        {period.stats.highest} <span className="unit">mg/dl</span>
+                      </dd>
+                    </div>
+                    <div className="stat">
+                      <dt>Lowest</dt>
+                      <dd>
+                        {period.stats.lowest} <span className="unit">mg/dl</span>
+                      </dd>
+                    </div>
+                    <div className="stat">
+                      <dt>Average</dt>
+                      <dd>
+                        {period.stats.average.toFixed(1)} <span className="unit">mg/dl</span>
+                      </dd>
+                    </div>
+                    <div className="stat">
+                      <dt>Count</dt>
+                      <dd>{period.stats.count}</dd>
+                    </div>
+                  </dl>
+                )}
+              </section>
+            ))}
+          </div>
+        </>
       )}
     </section>
   );
