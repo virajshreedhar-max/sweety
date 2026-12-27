@@ -13,7 +13,7 @@ function duplicateEmailError() {
 }
 
 function toPublicUser(row) {
-  return { id: row.id, name: row.name, email: row.email };
+  return { id: row.id, name: row.name, email: row.email, isAdmin: row.is_admin };
 }
 
 export async function registerUser({ name, email, password }) {
@@ -23,7 +23,7 @@ export async function registerUser({ name, email, password }) {
     const result = await pool.query(
       `INSERT INTO users (name, email, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, name, email`,
+       RETURNING id, name, email, is_admin`,
       [name, email, passwordHash],
     );
 
@@ -39,7 +39,7 @@ export async function registerUser({ name, email, password }) {
 
 export async function loginUser({ email, password }) {
   const result = await pool.query(
-    `SELECT id, name, email, password_hash
+    `SELECT id, name, email, is_admin, password_hash
      FROM users
      WHERE email = $1`,
     [email],
@@ -60,7 +60,48 @@ export async function loginUser({ email, password }) {
 }
 
 export async function findUserById(userId) {
-  const result = await pool.query('SELECT id, name, email FROM users WHERE id = $1', [userId]);
+  const result = await pool.query('SELECT id, name, email, is_admin FROM users WHERE id = $1', [
+    userId,
+  ]);
 
   return result.rows[0] ? toPublicUser(result.rows[0]) : null;
+}
+
+export async function isUserAdmin(userId) {
+  const result = await pool.query('SELECT is_admin FROM users WHERE id = $1', [userId]);
+
+  return result.rows[0]?.is_admin === true;
+}
+
+export async function createSession(userId, tokenId, expiresAt) {
+  await pool.query(
+    `INSERT INTO sessions (user_id, token_id, expires_at)
+     VALUES ($1, $2, $3)`,
+    [userId, tokenId, expiresAt],
+  );
+}
+
+// Checks that the session is still active and records that the user was seen now.
+export async function touchSession(userId, tokenId) {
+  const result = await pool.query(
+    `UPDATE sessions
+     SET last_seen_at = now()
+     WHERE token_id = $1
+       AND user_id = $2
+       AND revoked_at IS NULL
+       AND expires_at > now()
+     RETURNING id`,
+    [tokenId, userId],
+  );
+
+  return result.rows[0]?.id ?? null;
+}
+
+export async function revokeSessionByTokenId(tokenId) {
+  await pool.query(
+    `UPDATE sessions
+     SET revoked_at = now()
+     WHERE token_id = $1 AND revoked_at IS NULL`,
+    [tokenId],
+  );
 }

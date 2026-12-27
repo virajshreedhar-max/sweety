@@ -1,10 +1,21 @@
 import { z } from 'zod';
 import { config } from '../config.js';
-import { findUserById, loginUser, registerUser } from '../services/auth.service.js';
-import { clearAuthCookie, setAuthCookie } from '../utils/cookies.js';
+import {
+  createSession,
+  findUserById,
+  loginUser,
+  registerUser,
+  revokeSessionByTokenId,
+} from '../services/auth.service.js';
+import {
+  AUTH_COOKIE_NAME,
+  clearAuthCookie,
+  parseCookies,
+  setAuthCookie,
+} from '../utils/cookies.js';
 import { getToday } from '../utils/dates.js';
 import { HttpError } from '../utils/http-error.js';
-import { createAuthToken } from '../utils/token.js';
+import { createSessionToken, verifySessionToken } from '../utils/token.js';
 import { parseWithSchema } from '../utils/validate.js';
 
 const PASSWORD_MESSAGE = 'Password must be between 8 and 72 characters.';
@@ -38,15 +49,17 @@ function sendUser(res, user, status = 200) {
   res.status(status).json({ user, today: getToday(config.appTimezone) });
 }
 
-function startSession(res, user) {
-  setAuthCookie(res, createAuthToken(user.id));
+async function startSession(res, user) {
+  const { token, tokenId, expiresAt } = createSessionToken(user.id);
+  await createSession(user.id, tokenId, expiresAt);
+  setAuthCookie(res, token);
 }
 
 export async function register(req, res) {
   const data = parseWithSchema(registerSchema, req.body);
   const user = await registerUser(data);
 
-  startSession(res, user);
+  await startSession(res, user);
   sendUser(res, user, 201);
 }
 
@@ -54,11 +67,19 @@ export async function login(req, res) {
   const data = parseWithSchema(loginSchema, req.body);
   const user = await loginUser(data);
 
-  startSession(res, user);
+  await startSession(res, user);
   sendUser(res, user);
 }
 
-export function logout(req, res) {
+export async function logout(req, res) {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[AUTH_COOKIE_NAME];
+  const session = token ? verifySessionToken(token) : null;
+
+  if (session) {
+    await revokeSessionByTokenId(session.tokenId);
+  }
+
   clearAuthCookie(res);
   res.status(204).end();
 }

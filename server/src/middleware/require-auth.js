@@ -1,17 +1,30 @@
+import { touchSession } from '../services/auth.service.js';
 import { AUTH_COOKIE_NAME, parseCookies } from '../utils/cookies.js';
 import { HttpError } from '../utils/http-error.js';
-import { getUserIdFromToken } from '../utils/token.js';
+import { verifySessionToken } from '../utils/token.js';
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[AUTH_COOKIE_NAME];
-  const userId = token ? getUserIdFromToken(token) : null;
+  const session = token ? verifySessionToken(token) : null;
 
-  if (!userId) {
+  if (!session) {
     next(new HttpError(401, 'Please log in to continue.'));
     return;
   }
 
-  req.userId = userId;
-  next();
+  try {
+    const sessionId = await touchSession(session.userId, session.tokenId);
+
+    if (!sessionId) {
+      next(new HttpError(401, 'Please log in to continue.'));
+      return;
+    }
+
+    req.userId = session.userId;
+    req.sessionId = sessionId;
+    next();
+  } catch (error) {
+    next(error);
+  }
 }

@@ -72,11 +72,15 @@ async function seed() {
   try {
     await client.query('BEGIN');
 
+    // The demo user is an admin, so it can open the Activity page.
     const userResult = await client.query(
-      `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
+      `INSERT INTO users (name, email, password_hash, is_admin)
+       VALUES ($1, $2, $3, true)
        ON CONFLICT (email)
-       DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash
+       DO UPDATE SET
+         name = EXCLUDED.name,
+         password_hash = EXCLUDED.password_hash,
+         is_admin = true
        RETURNING id`,
       [DEMO_USER.name, DEMO_USER.email, passwordHash],
     );
